@@ -3,6 +3,8 @@ import builtins
 import csv
 import io
 import json
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import cv2
@@ -235,6 +237,27 @@ def test_yolo_import_error_names_the_missing_dependency(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", fail_yolo_import)
     with pytest.raises(RuntimeError, match="dependency 'torch'"):
         load_yolo_model()
+
+
+def test_opencv_and_ultralytics_import_in_clean_process():
+    script = (
+        "from importlib.metadata import distributions; "
+        "import cv2; import numpy; from ultralytics import YOLO; "
+        "opencv = {d.metadata['Name'].lower() for d in distributions() "
+        "if d.metadata.get('Name', '').lower() in "
+        "{'opencv-python', 'opencv-python-headless'}}; "
+        "assert opencv == {'opencv-python'}, opencv; "
+        "assert int(numpy.__version__.split('.')[0]) == 2; "
+        "assert callable(YOLO) and hasattr(cv2, 'VideoCapture')"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_sampled_frame_timestamp_matches_video_offset(tmp_path, monkeypatch):

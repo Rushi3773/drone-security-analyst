@@ -29,7 +29,7 @@ Open [http://localhost:8501](http://localhost:8501). The app downloads `yolo11n.
 
    The key is read from `st.secrets` and is never rendered in the UI. If no key is configured, Gemini is disabled without preventing YOLO analysis.
 
-The root `requirements.txt` declares the app's Python dependencies, including explicit CPU-only PyTorch and TorchVision wheels for Linux, and `.streamlit/config.toml` makes the 200 MB upload limit explicit. The headless OpenCV wheel is declared; Ultralytics also declares `opencv-python`, so pip may install both distributions. They share the `cv2` import namespace. Local imports and tests pass, but the Community Cloud build should be smoke-tested for OpenCV wheel compatibility. The YOLO weights are not committed: the first analysis must download `yolo11n.pt` from Ultralytics' model host, so it requires outbound network access and can take time; subsequent use is cached only for the current container lifetime.
+The root `requirements.txt` declares the app's Python dependencies, including explicit CPU-only PyTorch and TorchVision wheels for Linux, and `.streamlit/config.toml` makes the 200 MB upload limit explicit. It pins a single OpenCV distribution (`opencv-python==4.14.0.94`), matching Ultralytics' declared dependency, and constrains NumPy to the compatible 2.x series. Do not add `opencv-python-headless` alongside it: both distributions install the same `cv2` namespace and can overwrite one another. The app uses OpenCV for video/frame operations only and does not call GUI or display APIs. The YOLO weights are not committed: the first analysis must download `yolo11n.pt` from Ultralytics' model host, so it requires outbound network access and can take time; subsequent use is cached only for the current container lifetime.
 
 **Deployment limitations:** The Community Cloud filesystem and this app's SQLite database, uploaded videos, extracted frames, and exports are ephemeral and can disappear after a reboot/redeployment. They are stored in the app's local filesystem, shared by sessions of that deployed app, and are not a durable or private per-user store. The dashboard has no authentication or per-user authorization; do not deploy it publicly with real surveillance footage or sensitive telemetry. CPU-only YOLO analysis (up to 60 frames per upload) and the 200 MB upload cap may exceed free-tier resource/time limits for large or high-resolution clips. Test with a small, representative video after deployment.
 
@@ -65,7 +65,7 @@ Streamlit Community Cloud provides limited CPU/RAM. First-run model weight downl
 
 ## Tests
 
-Unit tests mock YOLO results, video capture, and Gemini responses; they do not download model weights or require internet access.
+Unit tests mock YOLO results, video capture, and Gemini responses; they do not download model weights or require internet access. A subprocess smoke test verifies that `cv2` and Ultralytics import together and that only one OpenCV distribution is installed. Run it from a fresh Python 3.11 environment after installing `requirements.txt` to mirror Cloud's clean dependency install:
 
 ```powershell
 python -m pytest -q
