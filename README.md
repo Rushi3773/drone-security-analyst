@@ -16,6 +16,23 @@ python -m streamlit run app.py
 
 Open [http://localhost:8501](http://localhost:8501). The app downloads `yolo11n.pt` automatically the first time real analysis is requested; weights are cached by Ultralytics and are not part of this repository. Inference explicitly uses CPU.
 
+## Deploy on Streamlit Community Cloud
+
+1. Push the project source to a GitHub repository (do not include local uploads, extracted frames, SQLite files, model weights, or `.streamlit/secrets.toml`; `.gitignore` excludes them).
+2. In Community Cloud, select the repository, branch, and root entrypoint `app.py`. Set the Python version to **3.11**, which matches the tested local environment.
+3. In the deployment's **Advanced settings → Secrets**, add:
+
+   ```toml
+   GEMINI_API_KEY = "your-key"
+   GEMINI_MODEL = "gemini-2.5-flash"
+   ```
+
+   The key is read from `st.secrets` and is never rendered in the UI. If no key is configured, Gemini is disabled without preventing YOLO analysis.
+
+The root `requirements.txt` declares the app's Python dependencies, and `.streamlit/config.toml` makes the 200 MB upload limit explicit. The headless OpenCV wheel is declared; Ultralytics also declares `opencv-python`, so pip may install both distributions. They share the `cv2` import namespace. Local imports and tests pass, but the Community Cloud build should be smoke-tested for OpenCV wheel compatibility. The YOLO weights are not committed: the first analysis must download `yolo11n.pt` from Ultralytics' model host, so it requires outbound network access and can take time; subsequent use is cached only for the current container lifetime.
+
+**Deployment limitations:** The Community Cloud filesystem and this app's SQLite database, uploaded videos, extracted frames, and exports are ephemeral and can disappear after a reboot/redeployment. They are stored in the app's local filesystem, shared by sessions of that deployed app, and are not a durable or private per-user store. The dashboard has no authentication or per-user authorization; do not deploy it publicly with real surveillance footage or sensitive telemetry. CPU-only YOLO analysis (up to 60 frames per upload) and the 200 MB upload cap may exceed free-tier resource/time limits for large or high-resolution clips. Test with a small, representative video after deployment.
+
 ## Optional Gemini Flash visual analysis
 
 Install dependencies from `requirements.txt`, then configure a Gemini API key using an environment variable:

@@ -33,6 +33,12 @@ def test_frame_is_stored_correctly(tmp_path):
     assert frame["timestamp"] == timestamp.isoformat(timespec="seconds")
 
 
+def test_database_connection_waits_for_concurrent_cloud_writes(tmp_path):
+    db = Database(tmp_path / "test.db")
+    with db.connect() as connection:
+        assert connection.execute("PRAGMA busy_timeout").fetchone()[0] == 30_000
+
+
 def test_video_capture_start_is_persisted_for_telemetry_alignment(tmp_path):
     db = Database(tmp_path / "test.db")
     capture_start = datetime(2026, 12, 28, 12, tzinfo=timezone.utc)
