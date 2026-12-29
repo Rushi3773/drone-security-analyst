@@ -1,0 +1,55 @@
+# DroneGuard AI — Drone Security Analyst
+
+Local-first Streamlit dashboard for analyzing sampled MP4 frames with Ultralytics YOLO11n and ByteTrack, browsing SQLite evidence, and retaining the original simulated demo.
+
+## Run locally
+
+Requires Python 3.11 or newer.
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m pytest -q
+python -m streamlit run app.py
+```
+
+Open [http://localhost:8501](http://localhost:8501). The app downloads `yolo11n.pt` automatically the first time real analysis is requested; weights are cached by Ultralytics and are not part of this repository. Inference explicitly uses CPU.
+
+## Optional Gemini Flash visual analysis
+
+Install dependencies from `requirements.txt`, then configure a Gemini API key using an environment variable:
+
+```powershell
+$env:GEMINI_API_KEY = "your-key"
+$env:GEMINI_MODEL = "gemini-2.5-flash"
+python -m streamlit run app.py
+```
+
+Alternatively, add `GEMINI_API_KEY = "your-key"` and `GEMINI_MODEL = "gemini-2.5-flash"` to `.streamlit/secrets.toml`; that file is Git-ignored. Streamlit Community Cloud supports the same values in the app's Secrets settings. The model defaults to `gemini-2.5-flash`. Never commit or display API keys.
+
+Gemini is optional: without a key, OpenCV and YOLO analysis still completes and the dashboard records that VLM analysis was disabled. For each video, the pipeline selects at most six representative frames (favoring frames with more YOLO detections across chronological segments) and sends them together with timestamps, YOLO tracking summaries, and matching non-location telemetry context in one request. Successful responses are cached in memory. Model scene descriptions, activities, hazards, scene changes, uncertainties, and cited frames are stored separately from SQLite events and alerts. Gemini observations are explicitly unverified and cannot create critical alerts or rule-derived incidents.
+
+## Real detection vs. simulated demo
+
+- **REAL YOLO DETECTION**: COCO person, bicycle, car, motorcycle, bus, and truck detections from YOLO11n, with ByteTrack IDs when available.
+- **SIMULATED DEMO**: text-described assignment scenario only. Simulated people/vehicles are not presented as YOLO detections.
+- OpenCV reads/seeks/samples MP4 frames and draws detection overlays; OpenCV itself does not recognize objects.
+- Gate/perimeter regions are normalized image rectangles. Image coordinates are not converted to real-world locations. Loiter events require both a configured zone and a tracking ID with timestamped observations.
+- Real entry/exit events require observed outside/inside transitions for the same track. Per-track class smoothing uses the majority prediction while raw class and confidence remain available in detections.
+- Real loiter duration uses video-relative frame offsets and records the configured threshold and supporting frame IDs. Events, alerts, and exports are scoped to a video session; legacy invalid durations are repaired on startup.
+- Demo telemetry is marked `simulated`; actual telemetry can be imported from CSV with `timestamp,latitude,longitude,altitude_m,speed_mps,flight_mode,battery_pct` columns (timestamps must be ISO 8601 and include a UTC offset such as `Z`). Set the video's capture start time in ISO 8601 UTC, including seconds, before analysis so frame timestamps align with telemetry; samples are associated to indexed video frames only when their timestamps are within two seconds.
+
+## Resource limits and persistence
+
+Analysis defaults to one sampled frame per second and stops after 60 frames. Frames are resized to a maximum 960-pixel side before 640-pixel YOLO inference. Uploads are limited to 200 MB and written incrementally to `data/videos/`; every sampled frame, including empty frames, is indexed, with annotations in `data/frames/`; SQLite is `data/droneguard.db`. Current per-video event, detection, and telemetry CSVs are generated under `data/exports/` and are downloadable in the dashboard.
+
+Streamlit Community Cloud provides limited CPU/RAM. First-run model weight download and inference may be slow. The runtime filesystem, uploaded media, cached weights, and SQLite records are **ephemeral and not guaranteed to persist** across restarts/redeployments on Community Cloud. Export detection CSVs from the dashboard if results need to be retained.
+
+## Tests
+
+Unit tests mock YOLO results, video capture, and Gemini responses; they do not download model weights or require internet access.
+
+```powershell
+python -m pytest -q
+```
