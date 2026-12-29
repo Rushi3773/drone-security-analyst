@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import builtins
 import csv
 import io
 import json
@@ -18,7 +19,7 @@ from core.models import (
 )
 from core.telemetry import import_telemetry_csv
 from core.video_processor import timestamp_for_offset
-from core.yolo_analyzer import analyze_video
+from core.yolo_analyzer import analyze_video, load_yolo_model
 from core.vlm import GeminiSceneAnalyzer, VLMFrame, resolve_gemini_settings
 
 
@@ -221,6 +222,19 @@ def test_yolo_detection_record_creation_and_cpu_tracking(tmp_path, monkeypatch):
     assert records[0]["confidence"] == pytest.approx(0.93)
     assert records[0]["tracking_id"] == 42
     assert model.calls[0]["persist"] is True
+
+
+def test_yolo_import_error_names_the_missing_dependency(monkeypatch):
+    original_import = builtins.__import__
+
+    def fail_yolo_import(name, *args, **kwargs):
+        if name == "ultralytics":
+            raise ImportError("No module named 'torch'", name="torch")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fail_yolo_import)
+    with pytest.raises(RuntimeError, match="dependency 'torch'"):
+        load_yolo_model()
 
 
 def test_sampled_frame_timestamp_matches_video_offset(tmp_path, monkeypatch):

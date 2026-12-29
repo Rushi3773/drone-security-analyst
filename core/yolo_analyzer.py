@@ -32,7 +32,11 @@ def load_yolo_model() -> Any:
     try:
         from ultralytics import YOLO
     except ImportError as exc:
-        raise RuntimeError("Ultralytics is missing. Install requirements.txt before analysis.") from exc
+        dependency = exc.name or "ultralytics or one of its dependencies"
+        raise RuntimeError(
+            f"Could not import YOLO dependency '{dependency}'. "
+            "Install the project requirements and restart the app."
+        ) from exc
     return YOLO("yolo11n.pt")
 
 
